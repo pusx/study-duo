@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Study Duo</title>
+<link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0b0b;--card:#111;--ink:#ededed;--mute:#8a8a8a;--line:#242424;color-scheme:dark}
+:root[data-theme=light]{--bg:#fafafa;--card:#fff;--ink:#111;--mute:#6b6b6b;--line:#e5e5e5;color-scheme:light}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:300 14px/1.7 'Geist Mono',ui-monospace,monospace;-webkit-font-smoothing:antialiased}
+main{max-width:68rem;margin:auto;padding:2rem 1.25rem}
+header{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-bottom:1.5rem}
+h1,h2,strong,b,button{font-weight:500}
+h1{margin:0 auto 0 0;font-size:1.5rem;letter-spacing:-.03em}
+h2{font-size:.95rem;margin:0 0 .8rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:1.5rem;margin-top:1rem;min-width:0;transition:border-color .3s,transform .3s}
+.card:hover{border-color:var(--mute);transform:translateY(-2px)}
+.sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:0 1rem}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:1rem;margin-top:1.25rem}
+.stats b{display:block;font-size:2.4rem;font-weight:300;line-height:1.2}
+.heat{display:grid;grid-template-rows:repeat(7,1fr);grid-auto-flow:column;gap:4px;margin:1.5rem 0}
+.heat i{aspect-ratio:1;border-radius:50%;background:var(--line)}
+.heat i.on{background:var(--ink)}
+.log{max-height:20rem;overflow:auto}.log p{white-space:pre-wrap;overflow-wrap:anywhere;border-top:1px solid var(--line);padding-top:.8rem;transition:padding .3s}
+.log p:hover{padding-left:.6rem}
+.mute{color:var(--mute)}
+textarea,input{width:100%;font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:4px;padding:.8rem}
+input{margin-bottom:.8rem}
+.tide{height:8px;margin:.4rem 0 .8rem;background:var(--ink);opacity:.2;-webkit-mask:var(--w) repeat-x;mask:var(--w) repeat-x;--w:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='8'%3E%3Cpath d='M0 4Q8 0 16 4T32 4' fill='none' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E")}
+.tide.go{opacity:1;animation:tide .8s linear infinite}
+@keyframes tide{to{-webkit-mask-position:32px 0;mask-position:32px 0}}
+button{font:inherit;font-weight:500;cursor:pointer;border:1px solid var(--ink);border-radius:4px;padding:.5rem 1rem;background:var(--ink);color:var(--bg);transition:background .3s,color .3s}
+button:hover,header button{background:transparent;color:var(--ink)}
+header button:hover{background:var(--ink);color:var(--bg)}
+span.c{display:inline-block;white-space:pre}
+button:hover span.c,h1:hover span.c,h2:hover span.c,.stats>div:hover span.c{animation:wave .6s ease calc(var(--i)*40ms)}
+.heat:hover i{animation:wave .6s ease calc(var(--i)*35ms)}
+.fresh .heat i{animation:rise .5s ease calc(var(--i)*45ms) backwards}
+.fresh .stats span.c{animation:rise .6s ease calc(var(--i)*90ms) backwards}
+@keyframes wave{40%{transform:translateY(-5px)}}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}}
+button:disabled{opacity:.5}:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<main>
+<header><h1>Study Duo</h1><button id="theme"></button><button id="out" hidden></button></header>
+<p id="msg" role="status"></p>
+<form id="login" class="card" hidden>
+<h2>Enter your passcode</h2>
+<input id="pass" type="password" required autocomplete="current-password" aria-label="Passcode">
+<button id="enter"></button>
+</form>
+<div id="app" hidden>
+<section class="card">
+<h2 id="date"></h2>
+<textarea id="entry" rows="4" maxlength="1500" aria-label="Today’s study summary" placeholder="What did you study today?"></textarea>
+<div class="tide" id="tide" aria-hidden="true"></div>
+<button id="save"></button>
+</section>
+<div class="sides" id="sides"></div>
+<section class="card">
+<h2>Weekly summary</h2>
+<div id="week"></div>
+<p id="recap" style="white-space:pre-wrap"></p>
+<button id="make"></button>
+</section>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const el=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e};
+const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
+const shift=(k,n)=>new Date(Date.parse(k)+n*864e5).toISOString().slice(0,10);
+const nice=k=>new Date(k).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
+
+function wave(btn,label){
+  btn.setAttribute('aria-label',label);
+  btn.replaceChildren(...[...label].map((c,i)=>{const s=el('span',c,'c');s.style.setProperty('--i',i);s.ariaHidden=true;return s}));
+}
+const root=document.documentElement;
+function setTheme(t){root.dataset.theme=t;store.set('theme',t);wave($('theme'),t==='dark'?'Light mode':'Dark mode')}
+setTheme(store.get('theme')||'dark');
+$('theme').onclick=e=>{
+  const next=root.dataset.theme==='dark'?'light':'dark';
+  if(!document.startViewTransition||matchMedia('(prefers-reduced-motion:reduce)').matches)return setTheme(next);
+  const r=e.currentTarget.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+  const far=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y));
+  document.startViewTransition(()=>setTheme(next)).ready.then(()=>root.animate(
+    {clipPath:[`circle(0 at ${x}px ${y}px)`,`circle(${far}px at ${x}px ${y}px)`]},
+    {duration:700,easing:'ease-in-out',pseudoElement:'::view-transition-new(root)'}));
+};
+wave($('out'),'Log out');wave($('enter'),'Open dashboard');wave($('save'),'Save today');wave($('make'),'Write AI recap');
+
+document.querySelectorAll('h1,h2:not(#date)').forEach(h=>wave(h,h.textContent));
+let last='',tideTimer;
+let pass=store.get('pass'),editDay='',dirty=false;
+
+function side(d,i){
+  const log=d.logs[i],dates=Object.keys(log).sort();
+  let k=log[d.today]?d.today:shift(d.today,-1),streak=0,best=0,run=0,prev='';
+  while(log[k]){streak++;k=shift(k,-1)}
+  for(const x of dates){run=prev&&shift(prev,1)===x?run+1:1;best=Math.max(best,run);prev=x}
+  const box=el('section','','card'),stats=el('div','','stats'),heat=el('div','','heat'),list=el('div','','log');
+  const title=el('h2');wave(title,d.names[i]+(i===d.me?' (you)':''));
+  box.append(title,el('div',log[d.today]?'● Logged today':'○ Not logged yet','mute'));
+  for(const [n,label] of [[streak,'day streak'],[best,'best streak'],[dates.length,'days in total'],[dates.filter(x=>x>=d.week).length,'days this week']]){
+    const s=el('div');const num=el('b');wave(num,String(n));s.append(num,el('span',label,'mute'));stats.append(s)}
+  const start=shift(d.week,-77);
+  for(let n=0;n<84;n++){const day=shift(start,n),c=el('i','',log[day]?'on':'');c.style.setProperty('--i',Math.floor(n/7));c.title=nice(day)+(log[day]?': logged':'');if(day>d.today)c.style.visibility='hidden';heat.append(c)}
+  for(const x of dates.reverse()){const p=el('p');p.append(el('strong',nice(x)+'\n'),log[x]);list.append(p)}
+  if(!dates.length)list.append(el('p','No entries yet.','mute'));
+  box.append(stats,heat,list);return box;
+}
+function render(d){
+  const now=JSON.stringify(d),first=$('app').hidden;
+  if(!first&&now===last)return;
+  const fresh=first||JSON.stringify(JSON.parse(last||'{}').logs)!==JSON.stringify(d.logs);
+  last=now;$('login').hidden=true;$('app').hidden=$('out').hidden=false;
+  if(!dirty){editDay=d.today;$('entry').value=d.logs[d.me][d.today]||''}
+  wave($('date'),'Today, '+nice(editDay));
+  $('sides').replaceChildren(side(d,d.me),side(d,1-d.me));
+  if(fresh){$('sides').classList.add('fresh');setTimeout(()=>$('sides').classList.remove('fresh'),2000)}
+  $('week').replaceChildren(...d.names.map((n,i)=>el('div',n+': '+Object.keys(d.logs[i]).filter(x=>x>=d.week).length+' days logged since '+nice(d.week))));
+  $('recap').textContent=d.recap;$('make').hidden=!d.ai;
+}
+function showLogin(){$('login').hidden=false;$('app').hidden=$('out').hidden=true}
+
+async function call(body){
+  try{
+    const r=await fetch('/api/data',{method:body?'POST':'GET',headers:{'x-pass':encodeURIComponent(pass),'content-type':'application/json'},body:body&&JSON.stringify(body)});
+    const d=await r.json();
+    if(!r.ok){
+      $('msg').textContent=d.error;
+      if(r.status===401){pass=null;store.set('pass','');showLogin()}
+      if(r.status===409){editDay=d.today;$('date').textContent='Today, '+nice(editDay)}
+      return false;
+    }
+    store.set('pass',pass);
+    if(body?.action==='save')dirty=false;
+    $('msg').textContent=body?'Saved.':'';
+    render(d);return true;
+  }catch{$('msg').textContent='Couldn’t reach the server. Try again.';return false}
+}
+$('login').onsubmit=e=>{e.preventDefault();pass=$('pass').value;$('pass').value='';call()};
+$('out').onclick=()=>{store.set('pass','');location.reload()};
+$('entry').oninput=()=>{dirty=true;$('tide').classList.add('go');clearTimeout(tideTimer);tideTimer=setTimeout(()=>$('tide').classList.remove('go'),900)};
+const busy=async(btn,body)=>{btn.disabled=true;await call(body);btn.disabled=false};
+$('save').onclick=()=>busy($('save'),{action:'save',date:editDay,text:$('entry').value});
+$('make').onclick=()=>busy($('make'),{action:'recap'});
+pass?call():showLogin();
+setInterval(()=>{if(pass&&!document.hidden)call()},60000);
+</script>
+</html>
